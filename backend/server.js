@@ -1,4 +1,6 @@
 import express from 'express';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -14,15 +16,23 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+app.use(helmet());
 
 // Database initialization
 await connectDB();
 
 // Global Middleware
 app.use(corsMiddleware);
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '100kb' }));
+app.use(express.urlencoded({ extended: false, limit: '20kb' }));
 app.use(authMiddleware);
+
+const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false });
+const registrationLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: 'draft-8', legacyHeaders: false });
+app.use('/api/auth/login', authLimiter);
+app.use('/api/auth/register', registrationLimiter);
 
 // Root Status Route (for Render health check and root inspection)
 app.get('/api/status', (req, res) => {
@@ -30,7 +40,6 @@ app.get('/api/status', (req, res) => {
     status: 'online',
     service: 'Motor Doctor Backend API',
     environment: config.NODE_ENV,
-    allowedCorsOrigins: config.ALLOWED_ORIGINS,
     timestamp: new Date().toISOString(),
   });
 });

@@ -21,7 +21,7 @@ import { toast } from 'sonner';
 import { ServiceSpecialty, UserRole } from '@/types';
 
 export const SignupPage: React.FC = () => {
-  const { registerUser, registerMechanic } = useApp();
+  const { registerUser } = useApp();
   const navigate = useNavigate();
 
   // Role Tab
@@ -63,7 +63,7 @@ export const SignupPage: React.FC = () => {
     }
   };
 
-  const handleSignup = (e: React.FormEvent) => {
+  const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!name || !phone || !password) {
@@ -71,46 +71,28 @@ export const SignupPage: React.FC = () => {
       return;
     }
 
-    setIsLoading(true);
+    if (role !== 'driver') {
+      toast.error('Mechanic accounts require administrator approval.');
+      return;
+    }
 
-    setTimeout(() => {
-      if (role === 'driver') {
-        registerUser({
-          name,
-          phone,
-          email: email || `${phone}@motordoctor.in`,
-          role: 'driver',
-          vehicleModel: vehicleModel || 'Hyundai Creta',
-          vehicleNumber: vehicleNumber || 'UP 21 BK 4092'
-        });
-        setIsLoading(false);
-        navigate('/dashboard');
-      } else {
-        // Register Mechanic Partner
-        registerMechanic({
-          name,
-          shopName: shopName || `${name} Auto Care`,
-          phone,
-          address: `${address || 'NH-24 Delhi Road, Moradabad'}, Landmark: ${landmark || 'Opposite TMU Campus'}`,
-          city: city || 'Moradabad',
-          services: selectedServices,
-          baseCharge: Number(baseCharge) || 299,
-          experienceYears: Number(experienceYears) || 5,
-          towingAvailable,
-          isAvailable: true,
-          lat: 28.8386,
-          lng: 78.7733
-        });
-        registerUser({
-          name,
-          phone,
-          email: email || `${phone}@motordoctor.in`,
-          role: 'mechanic'
-        });
-        setIsLoading(false);
-        navigate('/mechanic-portal');
-      }
-    }, 700);
+    setIsLoading(true);
+    try {
+      await registerUser({
+        name,
+        phone,
+        email: email || undefined,
+        password,
+        role: 'driver',
+        vehicleModel: vehicleModel || undefined,
+        vehicleNumber: vehicleNumber || undefined,
+      });
+      navigate('/dashboard');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Account registration failed');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const serviceOptions: { id: ServiceSpecialty; label: string }[] = [
@@ -255,9 +237,11 @@ export const SignupPage: React.FC = () => {
                   <input
                     type="password"
                     required
+                    minLength={12}
+                    maxLength={128}
                     value={password}
                     onChange={e => setPassword(e.target.value)}
-                    placeholder="Create secure password"
+                    placeholder="Use at least 12 characters"
                     className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 text-white text-xs placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors"
                   />
                 </div>

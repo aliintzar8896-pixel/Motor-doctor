@@ -9,6 +9,10 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: JWT_SECRET
+        sync: false
+      - key: MONGODB_URI
+        sync: false
       - key: PORT
         value: 10000
       - key: NPM_CONFIG_PRODUCTION
@@ -27,6 +31,10 @@ services:
   #   envVars:
   #     - key: NODE_ENV
   #       value: production
+  #     - key: JWT_SECRET
+  #       sync: false
+  #     - key: MONGODB_URI
+  #       sync: false
   #     - key: PORT
   #       value: 10000
   #     - key: ALLOWED_ORIGINS

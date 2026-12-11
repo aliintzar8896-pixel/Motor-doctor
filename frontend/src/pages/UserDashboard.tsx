@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { LiveTrackingCard } from '@/components/tracking/LiveTrackingCard';
 import { ServiceRequest } from '@/types';
@@ -36,10 +36,21 @@ export const UserDashboard: React.FC = () => {
   const [vehicleModel, setVehicleModel] = useState(currentUser.vehicleModel || 'Hyundai Creta');
   const [vehicleNumber, setVehicleNumber] = useState(currentUser.vehicleNumber || 'UP 21 BK 4092');
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  useEffect(() => {
+    setName(currentUser.name);
+    setPhone(currentUser.phone);
+    setVehicleModel(currentUser.vehicleModel || '');
+    setVehicleNumber(currentUser.vehicleNumber || '');
+  }, [currentUser]);
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateUserProfile({ name, phone, vehicleModel, vehicleNumber });
-    setIsEditingProfile(false);
+    try {
+      await updateUserProfile({ name, phone, vehicleModel, vehicleNumber });
+      setIsEditingProfile(false);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not update your profile');
+    }
   };
 
   const handleReviewSubmit = (e: React.FormEvent) => {

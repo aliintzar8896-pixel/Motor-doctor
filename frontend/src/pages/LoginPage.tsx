@@ -3,61 +3,61 @@ import { useApp } from '@/context/AppContext';
 import { useNavigate, Link } from 'react-router-dom';
 import { 
   Wrench, 
-  Car, 
-  Shield, 
   ArrowRight, 
   Eye, 
   EyeOff, 
   Lock, 
   Phone, 
   Mail, 
-  Sparkles, 
-  PhoneCall
+  PhoneCall,
+  Sparkles
 } from 'lucide-react';
 import { toast } from 'sonner';
 
 export const LoginPage: React.FC = () => {
-  const { loginUser, switchRole } = useApp();
+  const { loginUser } = useApp();
   const navigate = useNavigate();
 
   const [identifier, setIdentifier] = useState('aliintzar8896@gmail.com');
   const [password, setPassword] = useState('motordoctor2024');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
-  const [selectedPersona, setSelectedPersona] = useState<'driver' | 'mechanic' | 'admin'>('driver');
   const [isLoading, setIsLoading] = useState(false);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const fillDemoAccount = (role: 'driver' | 'mechanic' | 'admin') => {
+    if (role === 'driver') {
+      setIdentifier('aliintzar8896@gmail.com');
+      setPassword('motordoctor2024');
+      toast.info('Loaded Driver demo credentials (Intzar Ali)');
+    } else if (role === 'mechanic') {
+      setIdentifier('tariq.motors@gmail.com');
+      setPassword('motordoctor2024');
+      toast.info('Loaded Mechanic demo credentials (Mohammad Tariq)');
+    } else {
+      setIdentifier('admin@motordoctor.in');
+      setPassword('motordoctor2024');
+      toast.info('Loaded Platform Admin demo credentials');
+    }
+  };
+
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!identifier) {
-      toast.error('Please enter your mobile number or email');
+    if (!identifier || !password) {
+      toast.error('Enter your email or phone number and password');
       return;
     }
 
     setIsLoading(true);
-    setTimeout(() => {
-      loginUser(identifier, selectedPersona);
+    try {
+      const user = await loginUser(identifier, password);
+      if (user.role === 'mechanic') navigate('/mechanic-portal');
+      else if (user.role === 'admin') navigate('/admin');
+      else navigate('/dashboard');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Sign in failed');
+    } finally {
       setIsLoading(false);
-      if (selectedPersona === 'driver') navigate('/dashboard');
-      else if (selectedPersona === 'mechanic') navigate('/mechanic-portal');
-      else navigate('/admin');
-    }, 600);
-  };
-
-  const handleQuickSelect = (role: 'driver' | 'mechanic' | 'admin') => {
-    setSelectedPersona(role);
-    switchRole(role);
-    if (role === 'driver') {
-      setIdentifier('aliintzar8896@gmail.com');
-      setPassword('driver123');
-    } else if (role === 'mechanic') {
-      setIdentifier('+91 93681 21012');
-      setPassword('mechanic123');
-    } else {
-      setIdentifier('admin@motordoctor.in');
-      setPassword('admin123');
     }
-    toast.info(`Switched to demo: ${role.toUpperCase()}`);
   };
 
   return (
@@ -87,31 +87,27 @@ export const LoginPage: React.FC = () => {
             </div>
           </div>
 
-          {/* 1-Click Fast Persona Switcher */}
-          <div className="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-2">
+          {/* 1-Click Demo Fill Selector */}
+          <div className="p-3 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-2">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+              <span className="font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                <span>1-Click Demo Login</span>
+                <span>Demo Accounts Auto-Fill</span>
               </span>
-              <span className="text-[10px] text-slate-400">Select Role:</span>
+              <span className="text-[10px] text-slate-400">Click to fill:</span>
             </div>
 
             <div className="grid grid-cols-3 gap-1.5 pt-0.5">
               {[
-                { id: 'driver', label: '🚗 Driver', name: 'Intzar Ali' },
-                { id: 'mechanic', label: '🔧 Mechanic', name: 'Tariq Auto' },
-                { id: 'admin', label: '🛡️ Admin', name: 'TMU Ops' }
+                { id: 'driver' as const, label: '🚗 Driver', name: 'Intzar' },
+                { id: 'mechanic' as const, label: '🔧 Mechanic', name: 'Tariq' },
+                { id: 'admin' as const, label: '🛡️ Admin', name: 'TMU Ops' }
               ].map((p) => (
                 <button
                   key={p.id}
                   type="button"
-                  onClick={() => handleQuickSelect(p.id as any)}
-                  className={`py-2 px-1 rounded-xl text-center border transition-all ${
-                    selectedPersona === p.id
-                      ? 'bg-amber-500/20 border-amber-500/80 text-amber-300 font-bold shadow-sm'
-                      : 'bg-slate-800/60 border-slate-700/60 text-slate-300 hover:border-slate-600'
-                  }`}
+                  onClick={() => fillDemoAccount(p.id)}
+                  className="py-1.5 px-1 rounded-xl text-center border border-slate-700/60 bg-slate-800/60 hover:bg-slate-800 hover:border-amber-500/50 text-slate-300 transition-all text-xs"
                 >
                   <div className="text-[11px] font-bold truncate">{p.label}</div>
                   <div className="text-[9px] text-slate-400 truncate">{p.name}</div>
@@ -125,7 +121,7 @@ export const LoginPage: React.FC = () => {
             
             {/* Email / Mobile */}
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center justify-between">
+              <label className="flex items-center justify-between text-xs font-semibold text-slate-300 mb-1.5">
                 <span>Mobile Number / Email</span>
                 <span className="text-[10px] text-amber-400">Required</span>
               </label>
@@ -150,7 +146,7 @@ export const LoginPage: React.FC = () => {
                 <label className="text-xs font-semibold text-slate-300">Password</label>
                 <button
                   type="button"
-                  onClick={() => toast.info('For this TMU demo, use any password or choose 1-Click Demo login above!')}
+                  onClick={() => toast.info('Password recovery is not configured yet. Contact support for help.')}
                   className="text-[10px] text-amber-400 hover:underline"
                 >
                   Forgot Password?

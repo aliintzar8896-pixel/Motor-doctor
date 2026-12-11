@@ -1,9 +1,10 @@
 /**
  * Motor Doctor Database Connection & In-Memory Store
- * Provides persistent-like in-memory data store with hooks for MongoDB/PostgreSQL
+ * Accounts use MongoDB when configured; other application data remains in memory.
  */
 
 import config from './env.js';
+import mongoose from 'mongoose';
 
 export const db = {
   users: [
@@ -149,12 +150,17 @@ export const db = {
 };
 
 export async function connectDB() {
-  if (config.DATABASE_URL) {
-    console.log(`📡 Database URL provided: Connecting to external database...`);
-    // Connect to external DB if configured
-  } else {
-    console.log('📦 Using in-memory persistent store (seeded with Motor Doctor sample data)');
+  if (config.MONGODB_URI) {
+    await mongoose.connect(config.MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
+    console.log('Connected to MongoDB');
+    return;
   }
+
+  if (config.NODE_ENV === 'production') {
+    throw new Error('MONGODB_URI must be configured in production');
+  }
+
+  console.log('Using in-memory store; configure MONGODB_URI for persistent data');
 }
 
 export default db;

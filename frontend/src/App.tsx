@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { AppProvider } from './context/AppContext';
+import { AppProvider, useApp } from './context/AppContext';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
 import { EmergencyRequestModal, InitialServiceFormData } from './components/emergency/EmergencyRequestModal';
@@ -15,10 +15,18 @@ import { MechanicPortal } from './pages/MechanicPortal';
 import { UserDashboard } from './pages/UserDashboard';
 import { AdminDashboard } from './pages/AdminDashboard';
 import { HighwaySafetyPage } from './pages/HighwaySafetyPage';
-import { AuthPage } from './pages/AuthPage';
 import { LoginPage } from './pages/LoginPage';
 import { SignupPage } from './pages/SignupPage';
 import { ContactUs } from './pages/ContactUs';
+import { UserRole } from './types';
+
+const ProtectedRoute: React.FC<{ roles: UserRole[]; children: React.ReactNode }> = ({ roles, children }) => {
+  const { isAuthenticated, isAuthLoading, currentRole } = useApp();
+  if (isAuthLoading) return null;
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (!roles.includes(currentRole)) return <Navigate to="/" replace />;
+  return <>{children}</>;
+};
 
 export const AppContent: React.FC = () => {
   const [isGlobalSOSModalOpen, setIsGlobalSOSModalOpen] = useState(false);
@@ -38,9 +46,9 @@ export const AppContent: React.FC = () => {
           <Route path="/" element={<Home />} />
           <Route path="/emergency" element={<EmergencyAssistance />} />
           <Route path="/bill-doctor" element={<BillDoctorPage />} />
-          <Route path="/mechanic-portal" element={<MechanicPortal />} />
-          <Route path="/dashboard" element={<UserDashboard />} />
-          <Route path="/admin" element={<AdminDashboard />} />
+          <Route path="/mechanic-portal" element={<ProtectedRoute roles={['mechanic']}><MechanicPortal /></ProtectedRoute>} />
+          <Route path="/dashboard" element={<ProtectedRoute roles={['driver']}><UserDashboard /></ProtectedRoute>} />
+          <Route path="/admin" element={<ProtectedRoute roles={['admin']}><AdminDashboard /></ProtectedRoute>} />
           <Route path="/safety" element={<HighwaySafetyPage />} />
           <Route path="/contact" element={<ContactUs />} />
           <Route path="/login" element={<LoginPage />} />

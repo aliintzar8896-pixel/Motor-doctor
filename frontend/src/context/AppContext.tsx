@@ -14,8 +14,6 @@ import {
 } from '../types';
 import { 
   INITIAL_USER_DRIVER, 
-  INITIAL_USER_MECHANIC, 
-  INITIAL_USER_ADMIN, 
   INITIAL_MECHANICS, 
   SAMPLE_SERVICE_REQUESTS 
 } from '../utils/mockData';
@@ -47,7 +45,6 @@ interface CreateRequestParams {
 interface AppContextType {
   currentUser: User;
   currentRole: UserRole;
-  switchRole: (role: UserRole) => void;
   mechanics: Mechanic[];
   serviceRequests: ServiceRequest[];
   activeRequest: ServiceRequest | null;
@@ -60,7 +57,7 @@ interface AppContextType {
   toggleMechanicOnline: (mechanicId: string) => void;
   verifyMechanic: (mechanicId: string, verified: boolean) => void;
   registerMechanic: (data: Omit<Mechanic, 'id' | 'rating' | 'reviewsCount' | 'distanceKm' | 'etaMinutes' | 'isVerified'>) => void;
-  updateUserProfile: (data: Partial<User>) => void;
+  updateUserProfile: (data: Partial<User>) => Promise<void>;
   fetchLiveLocation: () => void;
   notifications: BookingNotification[];
   unreadNotificationCount: number;
@@ -68,8 +65,9 @@ interface AppContextType {
   markAllNotificationsAsRead: () => void;
   clearNotifications: () => void;
   isAuthenticated: boolean;
-  loginUser: (emailOrPhone: string, role?: UserRole) => boolean;
-  registerUser: (userData: { name: string; phone: string; email?: string; role: UserRole; vehicleModel?: string; vehicleNumber?: string }) => void;
+  isAuthLoading: boolean;
+  loginUser: (emailOrPhone: string, password: string) => Promise<User>;
+  registerUser: (userData: { name: string; phone: string; email?: string; password: string; role: UserRole; vehicleModel?: string; vehicleNumber?: string }) => Promise<User>;
   logoutUser: () => void;
 }
 
@@ -77,24 +75,14 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   // Role & User
-  const [currentRole, setCurrentRole] = useState<UserRole>(() => {
-    const saved = localStorage.getItem('md_role');
-    return (saved as UserRole) || 'driver';
-  });
-
-  const [currentUser, setCurrentUser] = useState<User>(() => {
-    const saved = localStorage.getItem('md_user');
-    if (saved) {
-      try { return JSON.parse(saved); } catch {}
-    }
-    return INITIAL_USER_DRIVER;
-  });
+  const [currentRole, setCurrentRole] = useState<UserRole>('driver');
+  const [currentUser, setCurrentUser] = useState<User>(INITIAL_USER_DRIVER);
 
   // Mechanics
   const [mechanics, setMechanics] = useState<Mechanic[]>(() => {
     const saved = localStorage.getItem('md_mechanics');
     if (saved) {
-      try { return JSON.parse(saved); } catch {}
+      try { return JSON.parse(saved) as Mechanic[]; } catch { localStorage.removeItem('md_mechanics'); }
     }
     return INITIAL_MECHANICS;
   });
@@ -103,7 +91,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const [serviceRequests, setServiceRequests] = useState<ServiceRequest[]>(() => {
     const saved = localStorage.getItem('md_requests');
     if (saved) {
-      try { return JSON.parse(saved); } catch {}
+      try { return JSON.parse(saved) as ServiceRequest[]; } catch { localStorage.removeItem('md_requests'); }
     }
     return SAMPLE_SERVICE_REQUESTS;
   });
@@ -118,14 +106,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   // Sync to local storage
   useEffect(() => {
-    localStorage.setItem('md_role', currentRole);
-  }, [currentRole]);
-
-  useEffect(() => {
-    localStorage.setItem('md_user', JSON.stringify(currentUser));
-  }, [currentUser]);
-
-  useEffect(() => {
     localStorage.setItem('md_mechanics', JSON.stringify(mechanics));
   }, [mechanics]);
 
@@ -137,7 +117,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const [notifications, setNotifications] = useState<BookingNotification[]>(() => {
     const saved = localStorage.getItem('md_notifications');
     if (saved) {
-      try { return JSON.parse(saved); } catch {}
+      try { return JSON.parse(saved) as BookingNotification[]; } catch { localStorage.removeItem('md_notifications'); }
     }
     return [
       {
@@ -155,9 +135,32 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     ];
   });
 
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    return localStorage.getItem('md_auth') === 'true';
-  });
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isAuthLoading, setIsAuthLoading] = useState(true);
+
+  useEffect(() => {
+    if (!localStorage.getItem('md_auth_token')) {
+      setIsAuthLoading(false);
+      return;
+    }
+    let isCurrent = true;
+    authService.getCurrentUser()
+      .then(user => {
+        if (!isCurrent) return;
+        setCurrentUser(user);
+        setCurrentRole(user.role);
+        setIsAuthenticated(true);
+      })
+      .catch(() => {
+        if (!isCurrent) return;
+        void authService.logout();
+        localStorage.removeItem('md_auth');
+      })
+      .finally(() => {
+        if (isCurrent) setIsAuthLoading(false);
+      });
+    return () => { isCurrent = false; };
+  }, []);
 
   const unreadNotificationCount = notifications.filter(n => !n.isRead).length;
 
@@ -193,21 +196,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   useEffect(() => {
     fetchLiveLocation();
   }, []);
-
-  // Switch role helper
-  const switchRole = (role: UserRole) => {
-    setCurrentRole(role);
-    if (role === 'driver') {
-      setCurrentUser(INITIAL_USER_DRIVER);
-      toast.success('Switched to Driver / Vehicle Owner Mode');
-    } else if (role === 'mechanic') {
-      setCurrentUser(INITIAL_USER_MECHANIC);
-      toast.success('Switched to Mechanic Partner Portal');
-    } else {
-      setCurrentUser(INITIAL_USER_ADMIN);
-      toast.success('Switched to Admin Management Panel');
-    }
-  };
 
   // Find active request for current user if driver
   const activeRequest = serviceRequests.find(
@@ -265,15 +253,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       status: newReq.status,
       otp: newReq.otp,
       mechanicId: newReq.mechanicId,
-    }).then((res: any) => {
+    }).then((res: { data?: { id?: string }; emailNotification?: { success?: boolean } }) => {
       if (res?.data?.id) {
         setServiceRequests(prev => prev.map(r => r.id === newReq.id ? { ...r, id: res.data.id } : r));
       }
       if (res?.emailNotification?.success) {
         toast.success(`Admin alert sent to aliintzar8896@gmail.com`);
       }
-    }).catch(err => {
-      console.warn('Backend synchronization notice:', err?.message || err);
+    }).catch((err: unknown) => {
+      console.warn('Backend synchronization notice:', err instanceof Error ? err.message : err);
     });
 
     // Sound effect based on urgency
@@ -397,8 +385,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   // Update Current User
-  const updateUserProfile = (data: Partial<User>) => {
-    setCurrentUser(prev => ({ ...prev, ...data }));
+  const updateUserProfile = async (data: Partial<User>) => {
+    const user = await authService.updateProfile(data);
+    setCurrentUser(user);
     toast.success('Profile updated successfully');
   };
 
@@ -439,51 +428,45 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   // Auth methods
-  const registerUser = (userData: { name: string; phone: string; email?: string; role: UserRole; vehicleModel?: string; vehicleNumber?: string }) => {
-    const newUser: User = {
-      id: `USER-${Date.now()}`,
+  const registerUser = async (userData: { name: string; phone: string; email?: string; password: string; role: UserRole; vehicleModel?: string; vehicleNumber?: string }) => {
+    if (userData.role !== 'driver') {
+      throw new Error('Mechanic accounts require administrator approval.');
+    }
+    const { user } = await authService.register({
       name: userData.name,
       phone: userData.phone,
-      email: userData.email || `${userData.phone}@motordoctor.in`,
-      role: userData.role,
-      vehicleModel: userData.vehicleModel || 'Personal Vehicle',
-      vehicleNumber: userData.vehicleNumber || 'UP 21 BK 0000'
-    };
-    setCurrentUser(newUser);
-    setCurrentRole(userData.role);
+      email: userData.email,
+      password: userData.password,
+      vehicleModel: userData.vehicleModel,
+      vehicleNumber: userData.vehicleNumber,
+    });
+    setCurrentUser(user);
+    setCurrentRole(user.role);
     setIsAuthenticated(true);
-    localStorage.setItem('md_auth', 'true');
-    localStorage.setItem('md_user', JSON.stringify(newUser));
-    localStorage.setItem('md_role', userData.role);
+    setIsAuthLoading(false);
     soundFx.playSuccessTone();
-    toast.success(`Account created! Welcome, ${userData.name}!`);
+    toast.success(`Account created! Welcome, ${user.name}!`);
+    return user;
   };
 
-  const loginUser = (emailOrPhone: string, role?: UserRole) => {
-    const targetRole = role || currentRole;
+  const loginUser = async (emailOrPhone: string, password: string) => {
+    const { user } = await authService.login(emailOrPhone, password);
+    const targetRole = user.role;
+    setCurrentUser(user);
+    setCurrentRole(targetRole);
     setIsAuthenticated(true);
-    localStorage.setItem('md_auth', 'true');
-    if (targetRole === 'admin') {
-      setCurrentUser(INITIAL_USER_ADMIN);
-      setCurrentRole('admin');
-    } else if (targetRole === 'mechanic') {
-      setCurrentUser(INITIAL_USER_MECHANIC);
-      setCurrentRole('mechanic');
-    } else {
-      setCurrentUser(prev => ({
-        ...prev,
-        phone: emailOrPhone.includes('@') ? prev.phone : emailOrPhone,
-        email: emailOrPhone.includes('@') ? emailOrPhone : prev.email
-      }));
-      setCurrentRole('driver');
-    }
+    setIsAuthLoading(false);
     soundFx.playSuccessTone();
     toast.success('Welcome back to Motor Doctor!');
-    return true;
+    return user;
   };
 
   const logoutUser = () => {
     setIsAuthenticated(false);
+    setIsAuthLoading(false);
+    setCurrentRole('driver');
+    setCurrentUser(INITIAL_USER_DRIVER);
+    void authService.logout();
     localStorage.removeItem('md_auth');
     toast.info('Signed out of Motor Doctor.');
   };
@@ -493,7 +476,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       value={{
         currentUser,
         currentRole,
-        switchRole,
         mechanics,
         serviceRequests,
         activeRequest,
@@ -514,6 +496,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         markAllNotificationsAsRead,
         clearNotifications,
         isAuthenticated,
+        isAuthLoading,
         loginUser,
         registerUser,
         logoutUser

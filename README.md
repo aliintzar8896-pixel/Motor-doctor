@@ -124,6 +124,12 @@ This automatically launches:
 
 ## ☁️ Deployment on Render
 
+### Security Requirements
+- Set a unique `JWT_SECRET` with at least 32 characters in the Render service environment. Generate one locally with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`; never commit the generated value.
+- Public registration creates driver accounts only. Mechanic and administrator accounts must be provisioned through a trusted process; the public signup form cannot assign those roles.
+- MongoDB stores registered user accounts and profiles. Configure `MONGODB_URI` in Render before deploying; the service fails to start in production if it is missing or cannot connect. Other service data (such as requests and mechanics) still uses the in-memory store and is not durable yet.
+- If any credential was previously committed to GitHub, rotate it. Removing it from the latest commit does not remove it from repository history.
+
 ### Option 1: Unified Web Service (Recommended)
 This deploys both the frontend and backend in a single Render Web Service. The Express server serves the built frontend SPA in production:
 
@@ -136,6 +142,8 @@ This deploys both the frontend and backend in a single Render Web Service. The E
    - **Start Command**: `npm start`
 4. Add Environment Variables:
    - `NODE_ENV` = `production`
+   - `JWT_SECRET` = a unique random secret (required)
+   - `MONGODB_URI` = your MongoDB Atlas connection string (required; keep it private)
    - `PORT` = `10000` (or leave default assigned by Render)
    - `ALLOWED_ORIGINS` = `https://<your-render-service-name>.onrender.com`
 
@@ -150,6 +158,8 @@ This deploys both the frontend and backend in a single Render Web Service. The E
 - **Start Command**: `npm start`
 - **Environment Variables**:
   - `NODE_ENV` = `production`
+  - `JWT_SECRET` = a unique random secret (required)
+  - `MONGODB_URI` = your MongoDB Atlas connection string (required; keep it private)
   - `PORT` = `10000`
   - `ALLOWED_ORIGINS` = `https://<your-frontend-domain>.onrender.com`
 
@@ -169,7 +179,8 @@ This deploys both the frontend and backend in a single Render Web Service. The E
 | `PORT` | Backend | Port number for Express server | `5000` (local), `10000` (Render) |
 | `NODE_ENV` | Backend | Environment mode | `development` / `production` |
 | `ALLOWED_ORIGINS` | Backend | Comma-separated CORS allowed origins | `http://localhost:8080,https://motordoctor.in` |
+| `JWT_SECRET` | Backend | Random signing key, at least 32 characters in production | Required in production; keep it out of Git |
 | `VITE_API_URL` | Frontend | Base URL for API requests | Empty string (uses relative `/api`) or full URL |
 | `RAZORPAY_KEY_ID` | Backend | Razorpay API Key ID | Optional / Production |
 | `RAZORPAY_KEY_SECRET`| Backend | Razorpay API Secret | Optional / Production |
-| `DATABASE_URL` | Backend | Database connection URI | Optional (uses seeded in-memory store if blank) |
+| `MONGODB_URI` | Backend | MongoDB Atlas connection URI for registered user accounts and profiles | Required in production |
